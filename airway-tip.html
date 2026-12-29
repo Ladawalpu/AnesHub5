@@ -84,6 +84,14 @@
   .pbar .seg button{flex:1; border:none; background:#fff; padding:9px 0; font-family:var(--sans); font-size:13px; color:var(--ink-soft); cursor:pointer;}
   .pbar .seg button.active{background:var(--teal); color:#fff; font-weight:700;}
   .pbar .grid{display:grid; grid-template-columns:repeat(4,1fr); gap:8px;}
+  .pbar .grid.grid3{grid-template-columns:repeat(3,1fr);}
+  .pbar .agerow{display:flex; gap:8px; margin-bottom:10px;}
+  .pbar .agerow input{flex:1.6;}
+  .pbar .agerow select{flex:1;}
+  .agebadge{
+    font-size:11.5px; font-weight:600; color:var(--teal-deep); background:#EAF7F7;
+    border:1px solid var(--line); border-radius:8px; padding:6px 10px; margin-top:8px;
+  }
   .pbar label{display:block; font-size:11px; color:var(--ink-soft); margin-bottom:3px; font-weight:600;}
   .pbar select, .pbar input{
     width:100%; font-family:var(--sans); font-size:14px; padding:7px 8px;
@@ -193,20 +201,26 @@
 
 <div class="pbar">
   <div class="inner">
-    <div class="seg" id="ageGroupSeg">
-      <button data-v="neonate" class="active">ทารกแรกเกิด</button>
-      <button data-v="pediatric">เด็ก</button>
-      <button data-v="adult">ผู้ใหญ่</button>
+    <div>
+      <label>อายุ</label>
+      <div class="agerow">
+        <input type="number" id="age" placeholder="เช่น 5" step="0.1" min="0">
+        <select id="ageUnit" onchange="onAgeInputChange('age','ageUnit','ageGroupBadge')">
+          <option value="year" selected>ปี</option>
+          <option value="month">เดือน</option>
+          <option value="day">วัน</option>
+        </select>
+      </div>
     </div>
-    <div class="grid">
+    <div class="grid grid3">
       <div>
         <label>เพศ</label>
         <select id="sex"><option value="female">หญิง</option><option value="male">ชาย</option></select>
       </div>
-      <div><label>อายุ (ปี)</label><input type="number" id="age" placeholder="เช่น 5" step="0.1" min="0"></div>
       <div><label>น้ำหนัก (kg)</label><input type="number" id="weight" placeholder="เช่น 18" step="0.1" min="0"></div>
       <div><label>ส่วนสูง (cm)</label><input type="number" id="height" placeholder="เช่น 110" step="0.1" min="0"></div>
     </div>
+    <div class="agebadge" id="ageGroupBadge" style="display:none;"></div>
     <button class="calcbtn" onclick="calculate()">คำนวณอุปกรณ์ Airway ทั้งหมด</button>
   </div>
 </div>
@@ -335,20 +349,26 @@
 
 <div class="pbar">
   <div class="inner">
-    <div class="seg" id="flAgeGroupSeg">
-      <button data-v="neonate">ทารกแรกเกิด</button>
-      <button data-v="pediatric">เด็ก</button>
-      <button data-v="adult" class="active">ผู้ใหญ่</button>
+    <div>
+      <label>อายุ</label>
+      <div class="agerow">
+        <input type="number" id="flAge" placeholder="เช่น 45" step="0.1" min="0">
+        <select id="flAgeUnit" onchange="onAgeInputChange('flAge','flAgeUnit','flAgeGroupBadge')">
+          <option value="year" selected>ปี</option>
+          <option value="month">เดือน</option>
+          <option value="day">วัน</option>
+        </select>
+      </div>
     </div>
-    <div class="grid">
+    <div class="grid grid3">
       <div>
         <label>เพศ</label>
         <select id="flSex"><option value="female">หญิง</option><option value="male">ชาย</option></select>
       </div>
-      <div><label>อายุ (ปี)</label><input type="number" id="flAge" placeholder="เช่น 45" step="0.1" min="0"></div>
       <div><label>น้ำหนัก (kg)</label><input type="number" id="flWeight" placeholder="เช่น 60" step="0.1" min="0"></div>
       <div><label>ส่วนสูง (cm)</label><input type="number" id="flHeight" placeholder="เช่น 160" step="0.1" min="0"></div>
     </div>
+    <div class="agebadge" id="flAgeGroupBadge" style="display:none;"></div>
     <div class="grid2">
       <div><label>Hct เริ่มต้น (%)</label><input type="number" id="flHctInitial" placeholder="เช่น 38" step="0.1" min="0"></div>
       <div><label>Hct ที่ยอมรับได้ (%)</label><input type="number" id="flHctTarget" placeholder="ค่าเริ่มต้น 30" value="30" step="0.1" min="0"></div>
@@ -579,14 +599,41 @@
 </footer>
 
 <script>
-let ageGroup = 'neonate';
-document.querySelectorAll('#ageGroupSeg button').forEach(btn=>{
-  btn.addEventListener('click', ()=>{
-    document.querySelectorAll('#ageGroupSeg button').forEach(b=>b.classList.remove('active'));
-    btn.classList.add('active');
-    ageGroup = btn.dataset.v;
-  });
-});
+// ---- Auto age-group detection (no manual selector) ----
+// รับอายุเป็นวัน/เดือน/ปีตามหน่วยจริงของผู้ป่วย แล้วแยกหมวดอัตโนมัติ:
+//   อายุ < 30 วัน      → ทารกแรกเกิด (Neonate)
+//   30 วัน – <12 ปี     → เด็ก (Pediatric)
+//   ≥ 12 ปี             → ผู้ใหญ่ (Adult)
+function parseAgeToYears(ageRaw, unit){
+  if(unit==='day') return ageRaw/365.25;
+  if(unit==='month') return ageRaw/12;
+  return ageRaw;
+}
+function detectAgeGroup(ageRaw, unit){
+  if(ageRaw===null || ageRaw===undefined || isNaN(ageRaw) || ageRaw===''){
+    return {group:'adult', ageYears:0, label:'ยังไม่ระบุอายุ — ใช้ค่าเริ่มต้นผู้ใหญ่', known:false};
+  }
+  const ageYears = parseAgeToYears(ageRaw, unit);
+  const ageDays = unit==='day' ? ageRaw : (unit==='month' ? ageRaw*30.4375 : ageRaw*365.25);
+  let group, label;
+  if(ageDays < 30){ group='neonate'; label='ทารกแรกเกิด (Neonate)'; }
+  else if(ageYears < 12){ group='pediatric'; label='เด็ก (Pediatric)'; }
+  else { group='adult'; label='ผู้ใหญ่ (Adult)'; }
+  return {group, ageYears, label, known:true};
+}
+function updateAgeBadge(badgeId, det){
+  const el = document.getElementById(badgeId);
+  if(!el) return;
+  el.style.display = 'block';
+  el.textContent = (det.known ? 'ตรวจพบหมวดอายุอัตโนมัติ: ' : '') + det.label;
+}
+function onAgeInputChange(ageId, unitId, badgeId){
+  const ageRaw = parseFloat(document.getElementById(ageId).value);
+  const unit = document.getElementById(unitId).value;
+  updateAgeBadge(badgeId, detectAgeGroup(ageRaw, unit));
+}
+document.getElementById('age').addEventListener('input', ()=>onAgeInputChange('age','ageUnit','ageGroupBadge'));
+document.getElementById('flAge').addEventListener('input', ()=>onAgeInputChange('flAge','flAgeUnit','flAgeGroupBadge'));
 
 const UNCUFFED_STEPS = [2.5,3.0,3.5,4.0,4.5,5.0,5.5,6.0];
 function snapToStep(v, steps){ return steps.reduce((p,c)=>Math.abs(c-v)<Math.abs(p-v)?c:p); }
@@ -594,14 +641,20 @@ function round(n,d=1){ return Math.round(n*Math.pow(10,d))/Math.pow(10,d); }
 
 function calculate(){
   const sex = document.getElementById('sex').value;
-  const age = parseFloat(document.getElementById('age').value) || 0;
+  const ageRaw = parseFloat(document.getElementById('age').value);
+  const ageUnit = document.getElementById('ageUnit').value;
   const weight = parseFloat(document.getElementById('weight').value) || 0;
   const height = parseFloat(document.getElementById('height').value) || 0;
   if(weight<=0){ alert('กรุณาใส่น้ำหนักอย่างน้อย'); return; }
 
+  const ageDet = detectAgeGroup(ageRaw, ageUnit);
+  const ageGroup = ageDet.group;
+  const age = ageDet.ageYears;
+  updateAgeBadge('ageGroupBadge', ageDet);
+
   let cuffedSize, oralDepth, nasalDepth, depthRule, uncuffedSize=null, uncuffedDepth=null;
 
-  if(ageGroup==='neonate' || (ageGroup==='pediatric' && age<1)){
+  if(ageGroup==='neonate' || age<1){
     if(weight<1){ cuffedSize=2.5; uncuffedSize=2.5; }
     else if(weight<2){ cuffedSize=3.0; uncuffedSize=3.0; }
     else if(weight<3){ cuffedSize=3.0; uncuffedSize=3.5; }
@@ -754,18 +807,18 @@ function calculate(){
 function syncAirwayToFluid(){
   document.getElementById('flSex').value = document.getElementById('sex').value;
   document.getElementById('flAge').value = document.getElementById('age').value;
+  document.getElementById('flAgeUnit').value = document.getElementById('ageUnit').value;
   document.getElementById('flWeight').value = document.getElementById('weight').value;
   document.getElementById('flHeight').value = document.getElementById('height').value;
-  flAgeGroup = ageGroup;
-  document.querySelectorAll('#flAgeGroupSeg button').forEach(b=>b.classList.toggle('active', b.dataset.v===ageGroup));
+  onAgeInputChange('flAge','flAgeUnit','flAgeGroupBadge');
 }
 function syncFluidToAirway(){
   document.getElementById('sex').value = document.getElementById('flSex').value;
   document.getElementById('age').value = document.getElementById('flAge').value;
+  document.getElementById('ageUnit').value = document.getElementById('flAgeUnit').value;
   document.getElementById('weight').value = document.getElementById('flWeight').value;
   document.getElementById('height').value = document.getElementById('flHeight').value;
-  ageGroup = flAgeGroup;
-  document.querySelectorAll('#ageGroupSeg button').forEach(b=>b.classList.toggle('active', b.dataset.v===flAgeGroup));
+  onAgeInputChange('age','ageUnit','ageGroupBadge');
 }
 
 function showMainTab(name){
@@ -783,15 +836,6 @@ function showMainTab(name){
 }
 
 // ---- Fluid Tip (merged) ----
-let flAgeGroup = 'adult';
-document.querySelectorAll('#flAgeGroupSeg button').forEach(btn=>{
-  btn.addEventListener('click', ()=>{
-    document.querySelectorAll('#flAgeGroupSeg button').forEach(b=>b.classList.remove('active'));
-    btn.classList.add('active');
-    flAgeGroup = btn.dataset.v;
-  });
-});
-
 let flSurgeryTypeValue = 'moderate';
 function flToggleSurgeryList(e){
   e.stopPropagation();
@@ -820,7 +864,8 @@ const FL_THIRD_SPACE = { minor:2, moderate:5, major:7, extensive:9 };
 function calculateFluid(){
   const sex = document.getElementById('flSex').value;
   const w = parseFloat(document.getElementById('flWeight').value) || 0;
-  const age = parseFloat(document.getElementById('flAge').value) || 0;
+  const ageRaw = parseFloat(document.getElementById('flAge').value);
+  const ageUnit = document.getElementById('flAgeUnit').value;
   const hi = parseFloat(document.getElementById('flHctInitial').value) || 0;
   const ht = parseFloat(document.getElementById('flHctTarget').value) || 30;
   const npo = parseFloat(document.getElementById('flNpoHours').value) || 0;
@@ -828,6 +873,11 @@ function calculateFluid(){
   const surgeryType = flSurgeryTypeValue;
 
   if(w<=0 || hi<=0){ alert('กรุณาใส่น้ำหนักและ Hct เริ่มต้นอย่างน้อย'); return; }
+
+  const flAgeDet = detectAgeGroup(ageRaw, ageUnit);
+  const flAgeGroup = flAgeDet.group;
+  const age = flAgeDet.ageYears;
+  updateAgeBadge('flAgeGroupBadge', flAgeDet);
 
   let ebvPerKg;
   if(flAgeGroup==='neonate') ebvPerKg = 85;
